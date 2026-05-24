@@ -1,0 +1,82 @@
+# db.py
+
+import os
+from contextlib import contextmanager
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from dotenv import load_dotenv
+
+load_dotenv()
+
+DB_HOST = os.getenv("DB_HOST", "localhost")
+DB_PORT = os.getenv("DB_PORT", "5432")
+DB_NAME = os.getenv("DB_NAME", "crm_db")
+
+DB_USER = os.getenv("DB_USER")
+DB_PASSWORD = os.getenv("DB_PASSWORD")
+
+if not DB_USER or not DB_PASSWORD:
+    raise ValueError("DB_USER and DB_PASSWORD must be set in environment variables")
+
+
+DATABASE_URL = (
+    f"postgresql+psycopg2://{DB_USER}:{DB_PASSWORD}"
+    f"@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+)
+
+# -------------------------
+# WRITE CONNECTION
+# -------------------------
+write_engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    future=True
+)
+
+WriteSessionLocal = sessionmaker(
+    bind=write_engine,
+    autoflush=False,
+    autocommit=False
+)
+
+
+# -------------------------
+# READ CONNECTION
+# (Can point to replica later)
+# -------------------------
+read_engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    future=True
+)
+
+ReadSessionLocal = sessionmaker(
+    bind=read_engine,
+    autoflush=False,
+    autocommit=False
+)
+
+
+# -------------------------
+# SESSION HELPERS
+# -------------------------
+@contextmanager
+def get_write_db():
+    db = WriteSessionLocal()
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+@contextmanager
+def get_read_db():
+    db = ReadSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
